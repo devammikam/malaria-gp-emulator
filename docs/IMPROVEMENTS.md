@@ -58,6 +58,31 @@ tagged only after the M4 gate passes.
 | I24 | **`docs/PLAN.md`**: M3 notes that protocol-v2 is pending the M4 gate. M4 and M5 deliverables updated. M4 gate: reproduce the saturation table using the space-filling rule only. | D13 | ✅ |
 | I25 | **`tests/test_protocol.py`**: tests for the v2 fields. Nested designs follow greedy maximin on the exact log grid. New repeat seeds don't collide with existing ones. ρ recomputes from `results/pilot_burnin/pilot_summary.csv`. Budget arithmetic for DF vs SF and DS checkpoints. Compute plan about 86 CPU-h and ≤ 100. | Keeps the protocol and the data consistent | ✅ 23 tests pass |
 
+## M4 — Working prototype (Week 4, started early on 3 Dec)
+
+These items are training and tuning data only. No simulator runs, no tags, no pushes.
+
+| ID | Improvement | Why | Status |
+|---|---|---|---|
+| I26 | **`gp.py`**: Matérn 5/2 ARD GP on (log EIR, net), scaled to the fixed domain, with a constant mean estimated by GLS (its uncertainty is included in the posterior). ML-II by L-BFGS-B within the protocol.json bounds, from 9 fixed starting points, keeping the best. Noise: var *s²/n*, and covariance *ρs²/√(nᵢnⱼ)* between options at one EIR, with ρ frozen from protocol.json and *s²* pooled (df-weighted) from the data passed in. `joint(eir)` gives the 3 options' posterior mean and full covariance. `calibrate_kappa` follows the protocol rule, with tuning noise in the predictive variance. | PROTOCOL.md §5. Every constant is read from protocol.json. | ✅ |
+| I27 | **`decision_audit.py`** (gate only): objective, screening envelope (§6) for the predicted choice or a forced one, accept/abstain per (EIR, λ). Out-of-domain EIRs and a failed κ calibration (κ = None) abstain. | PROTOCOL.md §6 | ✅ |
+| I28 | **`tests/test_gp.py`**: a clear choice is accepted, a wrong choice (regret > δ) is not, EIR 2, 4.9, 51 and 100 abstain, the posterior reproduces training means when noise is tiny, and the kernel/κ basics | M4 gate tests (PLAN.md) | ✅ 17 tests (40 in all) pass |
+| I29 | **`scripts/saturation_check.py`** → `results/m4_gate/saturation_table.csv`: nested SF designs (12/18/24/48 runs with seed pair 1,2; 12/18 with pair 3,4; all 192 runs). Reports κ, % abstain on the 252 audit-EIR decisions at δ 0.005/0.01/0.02, tuning MAE, and wrong tuning decisions out of 126 (all predicted choices, and those also accepted by the gate). Also writes `likelihood_profile_12.csv`: the 12-run marginal likelihood profiled over the EIR length scale, plus the fit on the short-length-scale plateau (log ℓ_EIR = −3). This explains the gap to the prototype. `.gitignore` keeps `results/m4_gate/`. No DF vs SF. | M4 gate before tagging protocol-v2 (D13) | ✅ gate **passed** (see below) |
+
+**M4 gate result (3 Dec 2026): passed.** The gate requires decisions unresolved or wrong at 12 runs, and 0% abstention with 0 wrong decisions from 18 runs on. `python scripts/saturation_check.py` gives these results (κ = 1 in every row):
+
+| Runs | Seed reps | Abstain % (δ 0.005 / 0.01 / 0.02) | Tuning MAE | Wrong / 126 (also accepted) | Prototype (D13) |
+|---|---|---|---|---|---|
+| 12 | 1,2 | 7.1 / 5.2 / 1.6 | 0.0159 | 0 (0) | 24% abstain, MAE 0.079, 15 wrong |
+| 18 | 1,2 | 0 / 0 / 0 | 0.0055 | 0 (0) | 0%, 0.006, 0 |
+| 24 | 1,2 | 0 / 0 / 0 | 0.0043 | 0 (0) | 0%, 0.0024, 0 |
+| 48 | 1,2 | 0 / 0 / 0 | 0.0014 | 0 (0) | 0%, 0.0031, 0 |
+| 12 | 3,4 | 6.0 / 4.4 / 0.4 | 0.0082 | 0 (0) | — |
+| 18 | 3,4 | 0 / 0 / 0 | 0.0028 | 0 (0) | — |
+| 192 | 1–4 | 0 / 0 / 0 | 0.0019 | 0 (0) | 0%, 0.0019, 0 |
+
+From 18 runs on, every row matches the pattern. At 12 runs, some decisions are unresolved (4–5% at δ 0.01), which also matches. But the 12-run row is much milder than the prototype's, and `likelihood_profile_12.csv` shows why. With only EIR 5 and 50, the marginal likelihood is almost flat in the EIR length scale. A short-length-scale plateau (log ℓ_EIR ≤ −1) is only 0.21 (reps 1,2) and 0.36 (reps 3,4) worse in −log-likelihood than the optimum (log ℓ_EIR ≈ 0.5). The multi-start fit finds the optimum. On the plateau the committed code reproduces the prototype exactly: 24.2% abstention, MAE 0.080 and 0.083, 15/126 wrong. **The gate accepted none of those 15 wrong decisions.** The 12-run GP is therefore poorly identified: what it predicts depends on which of two nearly equal likelihood optima the optimiser reaches. This matters for the 12-run start of DF vs SF and for *B\** at 12 runs. It is reported, and no protocol rule changes. The ρ difference (0.652 frozen vs 0.72 in the prototype) has a negligible effect (12-run MAE 0.0158 at ρ = 0.72).
+
 **Design details settled while writing M1 code**
 - EIR partitions are interleaved on the log scale: train = 16 points at fractions i/15
   (including 5 and 50, so the audit never extrapolates), tune = 6 at (2j+1)/12, audit =

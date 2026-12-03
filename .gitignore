@@ -17,6 +17,7 @@ R_install_session.txt
 results/*/
 !results/pilot*/
 !results/research*/
+!results/m4_gate/
 
 # Native simulator outputs (archived separately, see docs/DECISIONS.md D6)
 runs/
