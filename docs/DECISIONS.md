@@ -97,6 +97,49 @@ follow-up.
 
 ---
 
+## D13a — AMENDMENT to D13, decided 3 Dec 2026 BEFORE any audit data existed: pre-declared fit-sensitivity rule for small designs
+*3 Dec 2026 · Status: adopted as part of the `protocol-v2` draft (not yet tagged).
+Decided by the project lead under the supervisor's delegation. Data seen: training and
+tuning only. No audit run exists.*
+
+**Finding (M4 gate, `results/m4_gate/likelihood_profile_12.csv`).** At 12 runs (EIR 5
+and 50 only), the GP marginal likelihood has two near-equal optima. The gap is 0.21
+log-likelihood units for seed reps 1,2 and 0.36 for reps 3,4. The better fit
+(log ℓ_EIR ≈ 0.5) gives about 5% abstention at δ = 0.01 and tuning MAE 0.008–0.016. The
+shorter EIR length-scale fit (log ℓ_EIR ≤ −1, a flat ridge to the bound) gives 24%
+abstention, tuning MAE 0.08 and 15/126 wrong predicted choices. Neither fit accepted
+a wrong tuning decision. From 18 runs on, the next optimum is ≥ 4.5 units worse, and the
+gate found no ambiguity.
+
+**Rule.**
+- The primary analysis uses the maximum-likelihood fit from the fixed 9-start optimiser,
+  **unchanged**.
+- In addition, at every design and checkpoint, if a second local optimum lies within
+  **2 log-likelihood units** of the best, the GP-arm and DF-vs-SF results are also
+  reported under that fit, as a **pre-declared sensitivity analysis**.
+- **No prior is added.**
+- Optimiser end points count as the same optimum if their log-likelihoods agree within
+  0.001 (a flat ridge) or their hyperparameters within 0.1 (max abs on the log scale). The
+  second optimum is the best end point outside the best one's group. Its hyperparameters
+  are the end point reached, with no extra optimisation.
+
+**Reason.** It is transparent, it leaves the primary method unchanged, and it makes
+fit sensitivity at small budgets part of the reported answer. A prior would change the
+primary method after the gate had shown which fit it favours.
+
+**Effect on conclusions.** None on the primary estimate. At small budgets (where *B\**
+could be 12 runs), the sensitivity result shows whether the answer depends on the
+optimum the optimiser reached. If the two disagree, that is reported. The primary
+estimate still comes from the primary fit.
+
+**Deviation disclosure** (as D13):
+
+| Original plan | Change | Reason | Timing relative to data | Expected effect on conclusions |
+|---|---|---|---|---|
+| ML fit only, no sensitivity analysis for the fit | Same primary fit. A second optimum within 2 log-lik units is also reported for GP and DF-vs-SF results. | 12-run likelihood has two near-equal optima (M4 gate) | After training, tuning and the M4 gate. Before any audit data. | No change to primary estimates. Adds a pre-declared sensitivity analysis at small budgets. |
+
+---
+
 ## D13 — DEVIATION, decided 3 Dec 2026 BEFORE any audit data existed: reframe to cost-to-decision (`protocol-v2` draft)
 *3 Dec 2026 · Status: adopted as a draft. The supervisor delegated the decision to the
 project lead. `protocol-v2` is tagged only after the M4 gate (PLAN.md) passes.

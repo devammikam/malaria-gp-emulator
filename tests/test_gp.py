@@ -139,3 +139,43 @@ def test_kappa_calibration_fails_on_biased_model(model):
     tune[gp.OUTCOME] += 0.2
     kappa, _ = gp.calibrate_kappa(model, tune)
     assert kappa is None
+
+
+# --- D13a: fit sensitivity at small designs (real training data, no audit data) ---
+
+def _real_design(runs, reps):
+    import design
+    import gp as _gp
+    from pathlib import Path
+    d = pd.read_csv(Path(_gp.ROOT) / "results" / "research_train_tune" / "summary.csv")
+    train = d[d.partition == "train"]
+    order = _gp.PROTOCOL["design"]["nested_order_train_index"]
+    sizes = dict(zip(_gp.PROTOCOL["design"]["nested_sizes_runs"],
+                     _gp.PROTOCOL["design"]["nested_sizes_eirs"]))
+    sub = train[train.context.isin(order[:sizes[runs]]) & train.rep.isin(reps)]
+    assert len(sub) == runs and len(design.partition_eirs()["train"]) == 16
+    return sub
+
+
+def test_fit_sensitivity_settings_come_from_protocol():
+    fs = gp.PROTOCOL["emulator"]["fit_sensitivity"]
+    assert fs["loglik_gap"] == 2.0 and fs["report_second_optimum"] is True
+    assert gp.LOGLIK_GAP == 2.0 and gp.N_STARTS == 9
+
+
+@pytest.mark.parametrize("reps", [(1, 2), (3, 4)])
+def test_12_run_design_reports_two_optima_within_2_units(reps):
+    m = gp.GP.fit(_real_design(12, reps))
+    second = m.second_optimum()
+    assert second is not None and 0 < second["gap"] <= 2.0
+    assert m.optima[0]["loglik"] > second["loglik"]
+    # the second optimum is the shorter EIR length-scale fit
+    assert second["theta"][0] < m.theta[0] - 1.0
+    alt = m.sensitivity_fit()
+    assert alt is not None and np.allclose(alt.theta, second["theta"])
+    assert np.allclose(m.theta, m.optima[0]["theta"])  # primary fit unchanged
+
+
+def test_48_run_design_has_no_second_optimum_within_2_units():
+    m = gp.GP.fit(_real_design(48, (1, 2)))
+    assert m.sensitivity_fit() is None

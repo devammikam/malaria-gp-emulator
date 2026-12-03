@@ -11,6 +11,7 @@ included in the posterior.
 """
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -29,6 +30,11 @@ NETS = tuple(PROTOCOL["domain"]["options_net_coverage"])
 RHO = PROTOCOL["emulator"]["rho"]["value"]
 KAPPA_GRID = tuple(PROTOCOL["emulator"]["kappa_grid"])
 OUTCOME = PROTOCOL["simulator"]["outcome"]
+FIT_SENSITIVITY = PROTOCOL["emulator"]["fit_sensitivity"]     # D13a
+LOGLIK_GAP = FIT_SENSITIVITY["loglik_gap"]
+N_STARTS = FIT_SENSITIVITY["starts"]
+SAME_LOGLIK_TOL = 1e-3          # end points on a flat ridge: one optimum (D13a)
+SAME_THETA_TOL = 0.1            # max |delta theta| on the log scale (D13a)
 LOG_LENGTH_BOUNDS = (-3.0, 3.0)      # protocol.json emulator.hyperparameters
 LOG_AMP_BOUNDS = (-5.0, 1.0)
 JITTER = 1e-10
@@ -86,13 +92,13 @@ def noise_covariance(eir, n, s2, rho=RHO):
 class GP:
     """Fit with `GP.fit(runs)`, where runs has one row per simulator run."""
 
-    def __init__(self, eir, net, ybar, n, s2, rho=RHO, restarts=8, seed=0):
+    def __init__(self, eir, net, ybar, n, s2, rho=RHO, starts=N_STARTS, seed=0):
         self.eir, self.net = np.asarray(eir, float), np.asarray(net, float)
         self.y, self.n = np.asarray(ybar, float), np.asarray(n, float)
         self.s2, self.rho = float(s2), float(rho)
         self.X = scale_inputs(self.eir, self.net)
         self.noise = noise_covariance(self.eir, self.n, self.s2, self.rho)
-        self._optimise(restarts, seed)
+        self._optimise(starts, seed)
 
     @classmethod
     def fit(cls, runs: pd.DataFrame, outcome=OUTCOME, **kw):
@@ -120,19 +126,44 @@ class GP:
         logdet = 2 * np.log(np.diag(c[0])).sum()
         return 0.5 * (resid @ alpha + logdet + len(self.y) * np.log(2 * np.pi))
 
-    def _optimise(self, restarts, seed):
+    def _optimise(self, n_starts, seed):
+        """Fixed multi-start L-BFGS-B. Keeps every end point and groups them into
+        distinct local optima (D13a); the primary fit is the best one."""
         bounds = [LOG_LENGTH_BOUNDS, LOG_LENGTH_BOUNDS, LOG_AMP_BOUNDS]
         rng = np.random.default_rng(seed)
         sd = max(np.std(self.y), 1e-3)
         starts = [np.array([0.0, 0.0, np.clip(np.log(sd), *LOG_AMP_BOUNDS)])]
-        starts += [np.array([rng.uniform(*b) for b in bounds]) for _ in range(restarts)]
-        best = None
-        for x0 in starts:
-            r = minimize(self._nll, x0, method="L-BFGS-B", bounds=bounds)
-            if best is None or r.fun < best.fun:
-                best = r
-        self.converged = bool(best.success)
-        self.set_theta(best.x)
+        starts += [np.array([rng.uniform(*b) for b in bounds]) for _ in range(n_starts - 1)]
+        ends = [minimize(self._nll, x0, method="L-BFGS-B", bounds=bounds) for x0 in starts]
+        ends.sort(key=lambda r: r.fun)
+        optima = []
+        for r in ends:
+            same = any(abs(r.fun - o["nll"]) <= SAME_LOGLIK_TOL
+                       or np.max(np.abs(r.x - o["theta"])) <= SAME_THETA_TOL for o in optima)
+            if not same:
+                optima.append({"theta": np.asarray(r.x, float), "nll": float(r.fun),
+                               "loglik": -float(r.fun), "converged": bool(r.success)})
+        self.optima = optima
+        self.converged = optima[0]["converged"]
+        self.set_theta(optima[0]["theta"])
+
+    def second_optimum(self):
+        """Next-best distinct local optimum and its log-likelihood gap, or None."""
+        if len(self.optima) < 2:
+            return None
+        o = self.optima[1]
+        return {**o, "gap": o["nll"] - self.optima[0]["nll"]}
+
+    def sensitivity_fit(self, gap=LOGLIK_GAP):
+        """Copy of the model at the second optimum if it lies within `gap`
+        log-likelihood units of the best (D13a), else None."""
+        o = self.second_optimum()
+        if o is None or o["gap"] > gap:
+            return None
+        alt = copy.copy(self)
+        alt.set_theta(o["theta"])
+        alt.converged = o["converged"]
+        return alt
 
     def set_theta(self, theta):
         """Fix hyperparameters (log lengths, log amplitude) and refresh the posterior."""

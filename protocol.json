@@ -92,6 +92,13 @@
     "li_variance": {
       "mean": "(w1^2/n1 + w2^2/n2) * s2",
       "contrast": "(w1^2/n1 + w2^2/n2) * 2 * s2 * (1 - rho)"
+    },
+    "fit_sensitivity": {
+      "loglik_gap": 2.0,
+      "report_second_optimum": true,
+      "same_optimum_if": "|delta loglik| <= 0.001 or max |delta theta| <= 0.1 (log scale)",
+      "starts": 9,
+      "decision": "D13a"
     }
   },
   "checks": {

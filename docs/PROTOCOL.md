@@ -10,7 +10,7 @@ are in [`protocol.json`](../protocol.json). Reasons for each choice are in
 ## 0. Changes from protocol-v1
 
 All changes come from **D13** (a deviation decided 3 Dec 2026, before any audit data
-existed). A pre-M4 probe on training and tuning data showed the decision problem
+existed) and its amendment **D13a** (same day, also before any audit data). A pre-M4 probe on training and tuning data showed the decision problem
 saturates at about 18 runs, so the v1 primary contrast (DF vs SF at 255 runs) would be
 0 by construction.
 
@@ -22,6 +22,7 @@ saturates at about 18 runs, so the v1 primary contrast (DF vs SF at 255 runs) wo
 | §8 Endpoints | ΔC (DF − SF) with risk non-inferiority | Cost-to-decision *B\** per arm. Headline GP vs DS. |
 | §10 Compute | ≈ 77 CPU-h plus a conditional repeat 2 | ≈ 86 CPU-h. Repeat 2 removed. |
 | §12 Contribution | Controlled comparison of allocation rules | Audited cost-to-decision, and when adaptive allocation can't help |
+| §5, §8 Fit sensitivity (D13a) | ML fit only | Same primary ML fit. A second local optimum within 2 log-lik units is also reported (pre-declared sensitivity analysis, no prior). |
 
 Unchanged: §2, §3, §6 and §7 (except that the screening envelope now names the v2 arms). §9 counts runs per arm and budget. §11 also covers the `protocol-v2` tag. Also unchanged: δ, the λ grids, z, the
 κ rule, the audit design and the audit seeds.
@@ -170,7 +171,9 @@ tuned on audit data.
   in [log 5, log 50], net in [0.3, 0.7]). In v1 they were standardised by the training
   design. The change keeps the scale identical across design sizes (D13). Matérn 5/2
   with ARD and a constant mean. Hyperparameters by maximum marginal likelihood
-  (L-BFGS-B; log-length bounds [−3, 3], log-amplitude [−5, 1]).
+  (L-BFGS-B; log-length bounds [−3, 3], log-amplitude [−5, 1]), from 9 fixed starting points, keeping the best.
+  **Fit sensitivity (D13a):** if a second local optimum lies within 2 log-likelihood units of
+  the best, results are also reported under it (§8, secondary 13). The primary fit is unchanged and no prior is added.
 - **Observation noise (revised, D13d):** a configuration mean based on *n* seeds has
   variance *s²/n*. Means at the same EIR share seeds (D4), so their errors have
   covariance *ρs²/n*.
@@ -284,6 +287,9 @@ is stated.
 10. Coverage of the GP and LI intervals at the audit configurations
 11. The out-of-domain stress test
 12. Population and burn-in sensitivity from the pilots
+13. **Fit sensitivity (D13a):** at every design and checkpoint where a second local
+    optimum of the GP likelihood lies within 2 log-likelihood units of the best, the GP-arm
+    and DF-vs-SF results (*C*, *ε*, *B\**, ΔC) are also reported under that fit
 
 ## 9. Cost accounting
 
