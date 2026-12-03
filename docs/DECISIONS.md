@@ -97,6 +97,108 @@ follow-up.
 
 ---
 
+## D13 — DEVIATION, decided 3 Dec 2026 BEFORE any audit data existed: reframe to cost-to-decision (`protocol-v2` draft)
+*3 Dec 2026 · Status: adopted as a draft. The supervisor delegated the decision to the
+project lead. `protocol-v2` is tagged only after the M4 gate (PLAN.md) passes.
+`protocol-v1` stays tagged and unchanged.*
+
+**Audit data status.** None exists. On 3 Dec 2026 there was no `audit-*` run output in
+`results/`, `runs/` or `%USERPROFILE%\malaria-runs`. The only audit rows anywhere are
+the 720 planned rows in `manifests/research_p10000_b3285.csv`, whose seeds were fixed on
+20 Nov (D11). Data seen before this decision: the M2 pilots and the 264 training and
+tuning runs.
+
+**Finding (pre-M4 probe).** This was a prototype GP built to PROTOCOL.md §5, with κ calibrated on
+the tuning data. It was fitted to nested subsets of the training runs and evaluated on the
+6 tuning EIRs × 21 primary λ = 126 tuning decisions. Regret is measured against the
+4-seed tuning means.
+
+| Training runs | Design | Abstain at δ = 0.01 | Tuning MAE | Tuning decisions with regret > 0.01 |
+|---|---|---|---|---|
+| 12 | EIR 5, 50 × 3 nets × 2 seeds | 24% | 0.079 | 15 / 126 |
+| 18 | 3 EIRs × 3 nets × 2 seeds | 0% | 0.006 | 0 / 126 |
+| 24 | | 0% | not recorded | 0 / 126 |
+| 48 | | 0% | not recorded | 0 / 126 |
+| 192 | full training set | 0% | not recorded | 0 / 126 |
+
+At 192 runs the predictive contrast SD at the audit EIRs is about 0.001. Abstention is
+0% at δ = 0.005, 0.01 and 0.02, on both λ grids. The decision problem **saturates at
+about 18 runs**. Under protocol-v1, DF and SF both start from 192 runs, where nothing is
+left unresolved. The DF score would be 0 at every candidate, and the primary endpoint
+(ΔC at 255 runs) would be 0 − 0 by construction. The v1 primary test can't answer its
+question, whatever the audit shows.
+
+The probe code is not committed (it predates M4). The M4 gate requires the committed GP
+code to reproduce this table using the space-filling rule only, before `protocol-v2` is
+tagged.
+
+**Decision.**
+
+a) **The primary question becomes cost-to-decision.** For each arm, the primary quantity is the smallest
+   expensive-run budget *B\** at which coverage ≥ 95% and audited risk ≤ 5% (δ = 0.01,
+   z = 1.96, primary λ grid, primary audit classification). Arms:
+   - **GP** on nested space-filling designs drawn from the training grid: 12, 18, 24,
+     30, 36 and 48 runs (2, 3, 4, 5, 6 and 8 EIRs × 3 nets × 2 seeds). EIRs are added by
+     greedy maximin in log EIR, with ties going to the lower index, which gives training
+     indices 0, 15, then 7, 11, 3, 5, then 9 and 13. There are 6 repeats. Repeats 1 and 2
+     use the existing seed pairs (1, 2) and (3, 4). Repeats 3–6 are new runs at training
+     reps (5, 6) … (11, 12), 48 runs each.
+   - **LI**, the piecewise-linear interpolator, on the same designs.
+   - **DS**, the existing 255-run direct-sampling plan, with checkpoints at 72, 108,
+     144, 180, 216 and 255 runs.
+
+   The headline contrast is GP vs DS.
+
+b) **DF vs SF becomes secondary.** Both methods start from the 12-run design and add 5
+   adaptive blocks (15 runs) each, over 6 paired repeats. This is the only regime where the
+   probe leaves anything unresolved. **Pre-stated prediction:** no meaningful difference.
+
+c) **LI uncertainty.** Prediction at log EIR *x* between neighbouring design EIRs uses
+   weights *w₁, w₂* (summing to 1) and seed counts *n₁, n₂*:
+   *var(mean) = (w₁²/n₁ + w₂²/n₂)·s²* and *var(contrast) = (w₁²/n₁ + w₂²/n₂)·2s²(1 − ρ)*.
+   The neighbours never share seeds (D4), so they have no covariance. Interpolation bias
+   is not modelled. κ calibration on the tuning data catches it, with abstention on every
+   decision if no κ passes.
+
+d) **Noise inputs.** *s²* is pooled from each method's own data at each refit: the
+   within-configuration sample variances, weighted by their degrees of freedom. *ρ* is
+   fixed once, pooled over all option pairs in `results/pilot_burnin/` at population
+   10,000 and burn-in 3285 (3 EIRs × 3 pairs × 10 seeds):
+   *ρ = (mean within-cell covariance over the 9 cell-pairs) / (mean within-cell variance
+   over the 9 cell-options)* = **0.652** (0.65168). For reference, the per-pair
+   correlations range from 0.60 to 0.83, and their Fisher-z mean is 0.711. The lower,
+   pooled-moment value is the one frozen, because it matches the noise model's common
+   *s²*. It is also conservative, since it gives larger contrast variances. Tuning and
+   audit data are never used for *s²* or *ρ*.
+
+**Superseded framing.** The "easy λ values" framing of D13 discussed in the 1 Dec review
+is superseded by this entry and was never adopted.
+
+**Deviation disclosure** (format after Willroth & Atherton, 2024, *Best laid plans: A
+guide to reporting preregistration deviations*, Advances in Methods and Practices in
+Psychological Science):
+
+| Original plan (`protocol-v1`) | Change (`protocol-v2`) | Reason | Timing relative to data | Expected effect on conclusions |
+|---|---|---|---|---|
+| Primary: ΔC = C_DF − C_SF at 255 runs, with risk non-inferiority | Primary: cost-to-decision *B\** per arm. Headline GP vs DS. | v1 contrast is 0 by construction at saturation | After training and tuning data and the probe. Before any audit data. | Answers a different question. No primary claim about DF superiority is possible. |
+| GP arms use all 192 training runs + 63 adaptive runs | GP on nested SF designs of 12–48 runs, 6 repeats (2 from existing seeds, 4 new) | The informative range is below 48 runs | Same | Results describe small budgets. Designs are deterministic and fixed in advance. |
+| DF vs SF: 21 blocks from 192 runs, single repeat | Secondary: 5 blocks from 12 runs, 6 paired repeats, prediction of no difference | Only regime with unresolved decisions | Same | Low power (6 repeats). Can't support a primary claim. |
+| PV (prediction-variance) arm | Dropped | Indistinguishable from SF at saturation. Already scope cut 2 in PLAN.md. | Same | No prediction-variance comparison |
+| LI uncertainty not specified | Formula in (c), with κ calibration | LI needs a variance to use the decision gate | Same | LI is judged by the same gate as the GP |
+| *s²* "pooled", source unspecified. *ρ* pooled from same-seed pairs. | *s²* from each method's own data at each refit. *ρ* = 0.652 frozen from pilot_burnin. | 12-run designs can't estimate *ρ*. One fixed value is equal across arms and keeps tuning and audit data out. | Pilot seen 19 Nov. Value computed 3 Dec, before audit. | Conservative if true *ρ* is higher. If lower, κ calibration on tuning data catches it. |
+| DS judged at 255 runs only | DS checkpoints at 72–255 runs | Needed for *B\*_DS* | Before audit | None on DS allocation |
+| Repeat 2 if CPU ≤ 75 h | Removed | Repeats are now part of the design | Before audit | No replication of the DS phase |
+| Compute ≈ 77 CPU-h | ≈ 86 CPU-h | 192 new nested-design runs + 180 DF/SF runs replace 189 adaptive runs | Before audit | Still within 100 CPU-h |
+
+**Unchanged.** Simulator, domain, outcome, partitions and audit seeds. Also the λ grids,
+δ (0.01, with 0.005 and 0.02 for sensitivity), z, the κ grid and rule, the decision gate,
+and the audit design and classification, including the reserve.
+
+**Reverse if** the M4 gate fails to reproduce the saturation table. Then this entry is
+revisited before any tag, and still before any audit data exist.
+
+---
+
 ## D12 — Protocol locked (`protocol-v1`)
 *20 Nov 2026 · Status: adopted. Full text in [PROTOCOL.md](PROTOCOL.md), numbers in
 `protocol.json`.*

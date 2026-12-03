@@ -1,6 +1,5 @@
 {
-  "version": "protocol-v1",
-  "locked_on": "2026-11-20",
+  "version": "protocol-v2",
   "document": "docs/PROTOCOL.md",
   "simulator": {
     "package": "malariasimulation",
@@ -24,49 +23,76 @@
     "tune_fractions": "(2j+1)/12, j=0..5",
     "audit_fractions": "(2k+1)/24, k=0..11",
     "candidate_fractions": "k/30, k=0..30",
-    "replicates": {"train": 4, "tune": 4, "audit": 20},
+    "replicates": {
+      "train": 4,
+      "tune": 4,
+      "audit": 20
+    },
     "research_manifest_sha256": "c1c9e82ebfc38b78db57f1b95755b73ef69c13f85288192fc5d9ac8a21bd7e9a"
   },
   "seeds": {
     "rule": "base + 1000*context + rep",
-    "bases": {"pilot": 1000000, "train": 2000000, "tune": 3000000, "audit": 4000000,
-              "adaptive": 5000000, "direct": 6000000},
+    "bases": {
+      "pilot": 1000000,
+      "train": 2000000,
+      "tune": 3000000,
+      "audit": 4000000,
+      "adaptive": 5000000,
+      "direct": 6000000
+    },
     "adaptive_context": "candidate index k (0..30)",
     "adaptive_rep": "100*(repeat-1) + (number of earlier blocks the method placed at k) + 1",
     "direct_context": "audit index (0..11)",
     "direct_rep": "100*(repeat-1) + replicate number at that context",
-    "bootstrap_seed": 20261130
+    "bootstrap_seed": 20261130,
+    "new_design_repeats": "train partition, reps 5..12 (repeat r uses reps 2r-1, 2r)"
   },
   "decision": {
     "objective": "prevalence + lambda * coverage",
-    "lambda_primary": {"start": 0.0, "stop": 1.0, "count": 21},
-    "lambda_fine_secondary": {"start": 0.0, "stop": 0.30, "count": 31},
+    "lambda_primary": {
+      "start": 0.0,
+      "stop": 1.0,
+      "count": 21
+    },
+    "lambda_fine_secondary": {
+      "start": 0.0,
+      "stop": 0.3,
+      "count": 31
+    },
     "delta_primary": 0.01,
     "delta_sensitivity": [0.005, 0.02],
     "contested_gap": 0.05
   },
   "budget": {
-    "initial_runs": 192,
-    "adaptive_cap_runs": 64,
     "block_runs": 3,
-    "adaptive_blocks": 21,
-    "checkpoints_blocks": [0, 5, 10, 15, 21],
+    "adaptive_cap_runs": 64,
+    "candidate_count": 31,
+    "space_filling_every": 4,
     "direct_initial_seeds_per_config": 2,
     "direct_total_runs": 255,
-    "repeats_primary": 1,
-    "repeat2_condition_cpu_hours_max": 75.0
+    "direct_checkpoints_blocks": [0, 12, 24, 36, 48, 61]
   },
   "emulator": {
     "kernel": "matern52_ard",
     "inputs": ["log_eir", "net"],
     "mean": "constant",
     "hyperparameters": "maximum marginal likelihood, L-BFGS-B, log-length bounds [-3, 3], log-amplitude bounds [-5, 1]",
-    "noise": "pooled within-configuration variance / n, with pooled same-seed correlation rho between options at one EIR",
+    "noise": "s2 pooled (df-weighted) from each method's own data at each refit; fixed rho between options sharing seeds; tuning and audit data never used for s2 or rho",
     "screen_z_primary": 1.96,
     "screen_z_curve": [0.0, 0.5, 1.0, 1.5, 1.96, 2.5, 3.0],
     "kappa_grid": [1.0, 1.5, 2.0, 3.0, 5.0],
-    "kappa_rule": "smallest kappa with at least 16 of 18 tune marginal means and 16 of 18 tune contrasts inside the 95% interval; none -> abstain on all decisions",
-    "space_filling_every": 4
+    "kappa_rule": "smallest kappa with at least 16 of 18 tune marginal means and 16 of 18 tune contrasts inside the 95% interval; none -> abstain on all decisions; recomputed at every checkpoint and design size, for GP and LI",
+    "input_standardisation": "declared domain: log EIR [log 5, log 50], net [0.3, 0.7]",
+    "rho": {
+      "value": 0.652,
+      "unrounded": 0.65168,
+      "source": "results/pilot_burnin/pilot_summary.csv, population 10000, burn_days 3285",
+      "definition": "mean within-cell covariance over 3 EIRs x 3 option pairs divided by mean within-cell variance over 3 EIRs x 3 options (ddof 1)"
+    },
+    "li_variance": {
+      "mean": "(w1^2/n1 + w2^2/n2) * s2",
+      "contrast": "(w1^2/n1 + w2^2/n2) * 2 * s2 * (1 - rho)"
+    }
   },
   "checks": {
     "primary": "paired_contrast_t",
@@ -77,17 +103,66 @@
     "audit_reserve_rule": "at most 3 audit contexts with the most unresolved primary decisions, 20 extra seeds each; stage-1 classification stays primary"
   },
   "endpoint": {
-    "primary": "coverage difference (decision-focused minus space-filling GP) at 255 runs, delta 0.01, z 1.96, primary lambda grid, with risk non-inferiority",
-    "risk_margin": 0.02,
-    "bootstrap": "paired, over the 12 audit contexts, 10000 resamples"
+    "primary": "cost-to-decision B*: smallest budget on each arm's ladder at which coverage >= 0.95 and risk <= 0.05 (delta 0.01, z 1.96, primary lambda grid, primary audit classification), and still met at every larger budget; GP and LI pooled over repeats; censored if never met",
+    "coverage_min": 0.95,
+    "risk_max": 0.05,
+    "headline": "B*_GP vs B*_DS; supported if B*_GP < B*_DS in the point estimate and in >= 95% of bootstrap resamples",
+    "bootstrap": "paired, over the 12 audit contexts, 10000 resamples",
+    "predictions": {
+      "B_gp_runs": 18,
+      "B_ds_runs_at_least": 72
+    }
   },
   "compute_plan_cpu_hours": {
     "seconds_per_run_measured": 172.4,
     "train_tune_done": 12.6,
-    "audit": 34.5,
-    "gp_adaptive": 9.1,
+    "new_design_repeats": 9.2,
+    "df_vs_sf": 8.6,
     "direct_sampling": 12.2,
+    "audit": 34.5,
     "audit_reserve": 8.6,
+    "target": 86.0,
     "ceiling": 100.0
+  },
+  "status": "draft; tagged only after the M4 gate passes (docs/PLAN.md)",
+  "supersedes": {
+    "version": "protocol-v1",
+    "locked_on": "2026-11-20",
+    "deviation": "D13",
+    "decided_on": "2026-12-03",
+    "audit_data_existed": false
+  },
+  "design": {
+    "primary_arms": ["gp", "li", "ds"],
+    "headline_contrast": ["gp", "ds"],
+    "nested_rule": "greedy maximin in log EIR on the exact grid (fractions i/15) over training indices, start {0, 15}, ties to lower index",
+    "nested_order_train_index": [0, 15, 7, 11, 3, 5, 9, 13],
+    "nested_sizes_runs": [12, 18, 24, 30, 36, 48],
+    "nested_sizes_eirs": [2, 3, 4, 5, 6, 8],
+    "seeds_per_config": 2,
+    "repeats": 6,
+    "repeat_seed_pairs": [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+      [7, 8],
+      [9, 10],
+      [11, 12]
+    ],
+    "existing_repeats": 2,
+    "new_repeat_runs": 192,
+    "li_uses_gp_designs": true,
+    "ds_checkpoints_runs": [72, 108, 144, 180, 216, 255],
+    "dropped_arms": ["pv"],
+    "secondary_df_vs_sf": {
+      "start_design_runs": 12,
+      "adaptive_blocks": 5,
+      "block_runs": 3,
+      "repeats": 6,
+      "paired": true,
+      "checkpoints_blocks": [0, 1, 2, 3, 4, 5],
+      "total_runs": 180,
+      "prediction": "no meaningful difference: at every checkpoint the 95% interval for mean delta-C includes 0 and |mean delta-C| < 0.05"
+    }
   }
 }

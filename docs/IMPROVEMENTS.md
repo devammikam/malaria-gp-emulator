@@ -43,6 +43,21 @@ milestone it serves. Status: 📝 planned · 🟨 in progress · ✅ done · ❌
 | I19 | **`protocol.json`**: every frozen number in machine-readable form, so M4 code reads it rather than re-typing constants | One source of truth. A changed constant shows up as a diff against the tag. | ✅ |
 | I20 | **`tests/test_protocol.py`**: protocol.json agrees with `design.py` (EIRs, nets, seed bases). Candidate EIRs are disjoint from tune and audit EIRs and include every training EIR. Seed bases are disjoint. Block arithmetic stays within 64 runs. The compute plan stays under 100 CPU-h. | Catches inconsistencies between the protocol and the code before M4 builds on it. `design.py` gains the `direct` seed base. | ✅ 19 tests pass |
 
+## M3b — protocol-v2 (D13 deviation, documents only)
+
+Decided 3 Dec 2026, before any audit run existed (checked: no `audit-*` output in
+`results/`, `runs/` or `%USERPROFILE%\malaria-runs`, only the 720 planned manifest rows).
+No simulator runs, no tags, no pushes. `protocol-v1` stays as it is. `protocol-v2` is
+tagged only after the M4 gate passes.
+
+| ID | Improvement | Why | Status |
+|---|---|---|---|
+| I21 | **`docs/DECISIONS.md`**: D13 above D12, labelled as a deviation. Includes the saturation table, decisions (a)–(d), the frozen ρ value and a deviation disclosure table (Willroth & Atherton 2024). Supersedes the "easy λ values" framing from the 1 Dec review. | A pre-M4 probe on training and tuning data showed the decision problem saturates at about 18 runs, so DF vs SF at 255 runs would tie by construction | ✅ |
+| I22 | **`docs/PROTOCOL.md` → protocol-v2 draft**: new §0 (changes from v1), and revised §1, §4, §5 noise, §8, §10 (about 86 CPU-h) and §12 | D13 | ✅ |
+| I23 | **`protocol.json`**: version `protocol-v2`, nested designs, new repeats, DF-vs-SF secondary block, LI variance, frozen ρ = 0.652 with its source and definition, cost-to-decision endpoint, new compute plan. Repeat-2 rule and PV arm removed. | One machine-readable source for the M4 code | ✅ |
+| I24 | **`docs/PLAN.md`**: M3 notes that protocol-v2 is pending the M4 gate. M4 and M5 deliverables updated. M4 gate: reproduce the saturation table using the space-filling rule only. | D13 | ✅ |
+| I25 | **`tests/test_protocol.py`**: tests for the v2 fields. Nested designs follow greedy maximin on the exact log grid. New repeat seeds don't collide with existing ones. ρ recomputes from `results/pilot_burnin/pilot_summary.csv`. Budget arithmetic for DF vs SF and DS checkpoints. Compute plan about 86 CPU-h and ≤ 100. | Keeps the protocol and the data consistent | ✅ 23 tests pass |
+
 **Design details settled while writing M1 code**
 - EIR partitions are interleaved on the log scale: train = 16 points at fractions i/15
   (including 5 and 50, so the audit never extrapolates), tune = 6 at (2j+1)/12, audit =
